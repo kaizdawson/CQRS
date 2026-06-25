@@ -1,0 +1,96 @@
+version: '3.9'
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: StudentManagement.API/Dockerfile
+    container_name: sms_api
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__WriteDb: Host=postgres;Port=5432;Database=student_management_write;Username=postgres;Password=123456
+      ConnectionStrings__MongoDb: mongodb://mongo:27017
+      MongoSettings__DatabaseName: student_management_read
+      RabbitMqSettings__Host: rabbitmq
+      RabbitMqSettings__VirtualHost: /
+      RabbitMqSettings__Username: guest
+      RabbitMqSettings__Password: guest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - sms_network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sms_postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: student_management_write
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d student_management_write"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms_network
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7.0
+    container_name: sms_mongo
+    ports:
+      - "27117:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms_network
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: sms_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_VHOST: /
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  mongo_data:
+  rabbitmq_data:
+
+networks:
+  sms_network:
+    driver: bridge
